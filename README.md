@@ -13,11 +13,47 @@ including Nigeria.
 
 ## Project Status
 
-🚧 Under active development
+## Project Status
 
-The Community Edition is in its early development stage.
-A public software release is being prepared.
+🟢 Community Edition v0.2 — Development Preview
 
+The first functional Community Edition prototype
+is now available for public evaluation.
+
+## Download OctaBooks
+
+[Download OctaBooks Community Edition v0.2](https://github.com/wisdomarobani-cmyk/OctaBooks-Community/raw/refs/heads/main/OctaBooks-Community-v0.2.html)
+
+## Available Features
+
+- Offline cashbook management
+- Income and expenditure recording
+- Automatic cash balance calculation
+- Local browser storage
+- Data backup and restoration
+- Transaction reversal
+- Business name customisation
+- Financial year selection
+- Transaction search and filtering
+- Printable financial records
+
+## Installation
+
+1. Download the HTML file.
+2. Open it with Microsoft Edge or Google Chrome.
+3. Enter your business name.
+4. Start recording practice transactions.
+
+No additional software installation, internet
+connection or Microsoft Excel is required after download.
+
+## Current Limitations
+
+This is an early development release intended for
+evaluation and community feedback.
+
+Use fictional financial records during evaluation.
+Further testing and development are ongoing.
 ## The Problem
 
 Many small businesses struggle with:
@@ -145,8 +181,10 @@ before the first public software release.
 
 ## Licence
 
-An appropriate open-source licence is currently
-under consideration for the Community Edition.
+OctaBooks Community Edition is distributed under
+the GNU General Public License v3.0 (GPL-3.0).
+
+See the [LICENSE](LICENSE) file for details.
 
 ## Project Founder
 
