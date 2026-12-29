@@ -1,0 +1,162 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OctaBooks • Community cashbook</title>
+<style>
+body{background:#f3f6f6;color:#143439;font:16px/1.5 system-ui;margin:5% auto;padding:0 4%;max-width:1000px}
+header,section,form,footer{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+small{font-weight:700;letter-spacing:1px;color:#087361}
+section{background:#103f42;color:white;padding:26px;border-radius:18px}
+strong{display:block;font-size:clamp(20px,2.5vw,29px);font-variant-numeric:tabular-nums}
+section div:first-child{color:#9cf1cb}
+article{background:white;padding:24px;border-radius:16px;margin:20px 0;overflow:auto}
+form{align-items:end}label{font-size:14px;flex:1}input,select,button{display:block;font:inherit;border:1px solid #bbcacc;padding:11px;border-radius:8px;background:white;color:inherit;box-sizing:border-box}
+input,select{width:100%;min-width:130px;margin-top:6px;height:46px}
+button{cursor:pointer}form button{background:#087361;color:white;border:none;height:46px}table{border-collapse:collapse;width:100%;text-align:left}td,th{padding:12px 7px;border-bottom:1px solid #dde7e7}td:nth-child(n+3),th:nth-child(n+3){text-align:right;white-space:nowrap}td:nth-child(2){overflow-wrap:anywhere}h2{font-size:19px;margin-top:0}p{color:#496367}
+@media print{form,button,article.entry,.controls,body>footer,body>p{display:none}section,section div:first-child{color:black}}
+button:disabled{opacity:.5;cursor:default}#error{color:#a32c16}#status{font-weight:700}details{margin:24px 0}summary{cursor:pointer}h1{overflow-wrap:anywhere}
+@media print{body{margin:0;font-size:11px}article{padding:0;overflow:visible}strong{font-size:15px}tr{break-inside:avoid}}
+</style>
+<header><b>OctaBooks &nbsp; / &nbsp; Community Edition</b><small>OFFLINE PREVIEW · 0.2</small></header>
+<h1 id="title">Cashbook</h1>
+<footer><label>Business name<input id="business" maxlength="80" placeholder="Your business"></label>
+<label>Financial year starts<select id="start"></select></label>
+<label>Year beginning<select id="year"></select></label></footer>
+<p><span id="status" role="status"></span> Keep this file in the same folder and browser. Moving it or clearing browser data can hide or erase entries. Download a backup after each session. Use practice data only.</p>
+<section aria-live="polite"><div>Cash balance<strong id="balance"></strong></div><div>Money in<strong id="incoming"></strong></div><div>Money out<strong id="outgoing"></strong></div></section>
+<article class="entry"><h2>Record a cash transaction</h2>
+<form><label>Date<input id="day" type="date" required></label>
+<label>Cash movement<select id="kind"><option>Money in</option><option>Money out</option></select></label>
+<label style="flex:2">What happened?<input id="memo" maxlength="90" placeholder="e.g. Cash sale" required></label>
+<label>Amount (₦)<input id="amount" inputmode="decimal" placeholder="10000.00" required></label><button>Add entry</button></form>
+<div role="alert" id="error"></div></article>
+<article><footer><h2>Transactions</h2><label class="controls">Search descriptions<input type="search" id="query" placeholder="Find a transaction"></label><button onclick="print()">Print / Save PDF</button></footer>
+<p id="period"></p><table><thead><tr><th>Date</th><th>Description</th><th>Money in</th><th>Money out</th><th>Balance</th></tr></thead><tbody></tbody></table>
+<p id="empty">Add your first cash receipt above.</p></article>
+<footer class="controls"><button id="reverse">Reverse latest entry</button><button id="backup">Download backup</button><button id="restore">Restore backup</button><input type="file" id="file" hidden accept=".json" style="display:none"></footer>
+<p>One cashbook per file. Changing the name renames this book. Reversals append a correction on the latest transaction date. Reports include corrections in gross movements. The financial year and search affect the view only. Balances include earlier transactions. Backups contain all years and are unencrypted.</p>
+<details class="controls"><summary>Help and release notes</summary><p>Open this file in Edge or Chrome without an internet connection. Enter cash receipts before payments, in date order. For opening cash, record a Money in entry with the description Opening balance. Choose All years to see everything. To correct the most recent unreversed entry, select Reverse latest entry and then enter the correct amount. Restore replaces the current book. Save a backup first.</p><p>Community preview 0.2 · Wisdom Arobani · Cash tracking only. This preview does not calculate profit or provide a full double-entry ledger. Keep private records and backups off GitHub.</p></details>
+<script>
+'use strict'
+const $=id=>document.getElementById(id)
+const key='octa.cashbook.v2:'+location.pathname
+const today=new Date()
+$('day').value=new Date(today-today.getTimezoneOffset()*60000).toISOString().slice(0,10)
+for(let i=0;i<12;i++) $('start').add(new Option(new Date(2020,i,1).toLocaleString('en-GB',{month:'long'}),i+1))
+let book={format:'OctaCash2',name:'',month:1,rows:[]},snapshot=null,locked=false
+const date=d=>d.split('-').reverse().join('/')
+const money=n=>(n<0n?'−':'')+'₦'+((n<0n?-n:n)/100n).toLocaleString('en-GB')+'.'+String((n<0n?-n:n)%100n).padStart(2,'0')
+function validate(b){
+ if(!b||b.format!=='OctaCash2'||typeof b.name!=='string'||b.name.length>80||!Number.isInteger(b.month)||b.month<1||b.month>12||!Array.isArray(b.rows))throw Error()
+ let last='',cash=0n,stack=[]
+ for(const [i,r] of b.rows.entries()){
+  if(typeof r.day!=='string'||!/^\d{4}-\d\d-\d\d$/.test(r.day)||r.day<'1900-01-01'||new Date(r.day).toISOString().slice(0,10)!==r.day||r.day<last||typeof r.text!=='string'||!r.text.trim()||r.text.length>90||typeof r.kobo!=='string'||! /^-?[1-9]\d{0,13}$/.test(r.kobo))throw Error()
+  const v=BigInt(r.kobo)
+  if(r.ref!==undefined){
+   if(!stack.length||stack.pop()!==r.ref||v!==-BigInt(b.rows[r.ref].kobo)||r.day!==last)throw Error()
+  }else stack.push(i)
+  cash+=v
+  if(cash<0n)throw Error()
+  last=r.day
+ }
+ return stack.at(-1)
+}
+try{
+ snapshot=localStorage.getItem(key)
+ if(snapshot!==null){const saved=JSON.parse(snapshot);validate(saved);book=saved}
+ localStorage.setItem(key+'.check','1');localStorage.removeItem(key+'.check')
+ $('status').textContent='Autosave available in this browser.'
+}catch{
+ locked=true
+ $('status').textContent='Storage unavailable or unreadable. New entries are temporary. Download a backup before closing.'
+}
+function save(next){
+ try{validate(next)}catch{alert('Invalid record or insufficient cash. No changes made.');return false}
+ if(!locked){
+  try{
+   if(localStorage.getItem(key)!==snapshot){alert('This book changed in another tab. Reload before editing.');return false}
+   const json=JSON.stringify(next)
+   localStorage.setItem(key,json);snapshot=json
+   $('status').textContent='Saved locally in this browser.'
+  }catch{alert('Could not save. Change cancelled. Download a backup.');return false}
+ }
+ book=next
+ $('error').textContent=''
+ render()
+ return true
+}
+const fy=d=>Number(d.slice(0,4))-(Number(d.slice(5,7))<book.month?1:0)
+function render(){
+ $('title').textContent=book.name?book.name+' · Cashbook':'Cashbook'
+ $('business').value=book.name
+ $('start').value=book.month
+ const select=$('year'),previous=select.value
+ select.replaceChildren(new Option('All years',''))
+ const years=new Set([fy($('day').value||today.toISOString().slice(0,10)),...book.rows.map(r=>fy(r.day))])
+ for(const y of [...years].sort((a,b)=>b-a))select.add(new Option(book.month===1?y:y+' / '+(y+1),y))
+ if(years.has(Number(previous)))select.value=previous
+ const year=Number(select.value),q=$('query').value.trim().toLowerCase()
+ let cash=0n,opening=0n,received=0n,paid=0n
+ const body=document.querySelector('tbody')
+ body.replaceChildren()
+ for(const [i,r] of book.rows.entries()){
+  const n=BigInt(r.kobo)
+  if(year&&fy(r.day)>year)break
+  cash+=n
+  if(year&&fy(r.day)<year){opening=cash;continue}
+  if(n>0n)received+=n
+  else paid-=n
+  const label='#'+(i+1)+' '+(r.ref===undefined?'':'Reversal of #'+(r.ref+1)+' · ')+r.text
+  if(!label.toLowerCase().includes(q))continue
+  const tr=body.insertRow()
+  for(const value of [date(r.day),label,n>0n?money(n):'—',n<0n?money(-n):'—',money(cash)])tr.insertCell().textContent=value
+ }
+ $('period').textContent=(year?'Year starting 01/'+String(book.month).padStart(2,'0')+'/'+year:'All years')+' · Opening cash '+money(opening)+(q?' · Showing “'+q+'” only. Totals cover the full period.':'')
+ $('balance').textContent=money(cash)
+ $('incoming').textContent=money(received)
+ $('outgoing').textContent=money(paid)
+ $('empty').hidden=body.rows.length>0
+ $('empty').textContent=book.rows.length?'No matches in this view.':'Add your first cash receipt above.'
+ const index=validate(book)
+ $('reverse').disabled=index===undefined||!!year||!!q
+ $('reverse').textContent=year||q?'Clear filters to reverse':'Reverse latest entry'+(index===undefined?'':' #'+(index+1))
+}
+$('business').onchange=()=>{if(!save({...book,name:$('business').value.trim()}))render()}
+$('start').onchange=()=>{$('year').value='';if(!save({...book,month:Number($('start').value)}))render()}
+$('year').onchange=$('query').oninput=render
+document.querySelector('form').onsubmit=e=>{
+ e.preventDefault()
+ const day=$('day').value,text=$('memo').value.trim(),raw=$('amount').value.trim()
+ const fail=msg=>$('error').textContent=msg
+ if(!text)return fail('Describe the transaction.')
+ if(book.rows.length&&day<book.rows.at(-1).day)return fail('Use a date on or after '+date(book.rows.at(-1).day))
+ if(!/^(?:\d{1,12}|\d{1,3}(?:,\d{3}){1,3})(?:\.\d{1,2})?$/.test(raw))return fail('Enter an amount such as 10000.50')
+ const [whole,part='']=raw.replaceAll(',','').split('.')
+ const n=(BigInt(whole)*100n+BigInt(part.padEnd(2,'0')))*($('kind').selectedIndex?-1n:1n)
+ if(!n)return fail('Amount must be positive.')
+ if(book.rows.reduce((a,r)=>a+BigInt(r.kobo),n)<0n)return fail('Insufficient cash. Check your receipts and payment amount.')
+ $('query').value=$('year').value=''
+ if(save({...book,rows:[...book.rows,{day,text,kobo:String(n)}]}))$('amount').value=$('memo').value=''
+}
+$('reverse').onclick=()=>{
+ const ref=validate(book),r=book.rows[ref]
+ if(r&&confirm('Reverse #'+(ref+1)+' '+r.text+' ('+money(BigInt(r.kobo))+')?'))save({...book,rows:[...book.rows,{day:book.rows.at(-1).day,text:r.text,kobo:String(-BigInt(r.kobo)),ref}]})
+}
+$('backup').onclick=()=>{
+ const a=document.createElement('a')
+ a.href=URL.createObjectURL(new Blob([JSON.stringify(book)],{type:'application/json'}))
+ a.download='OctaBooks-backup-'+Date.now()+'.json';a.click()
+ setTimeout(()=>URL.revokeObjectURL(a.href),10000)
+}
+$('restore').onclick=()=>$('file').click()
+$('file').onchange=async e=>{
+ const file=e.target.files[0];e.target.value=''
+ if(!file)return
+ try{
+  const b=JSON.parse(await file.text());validate(b)
+  if(confirm('Replace this book with '+b.name+' ('+b.rows.length+' entries)? Save a backup first if needed.')){
+   $('year').value=$('query').value=''
+   save(b)
+  }
+ }catch{alert('Invalid cashbook backup. Select a valid OctaBooks v0.2 JSON file.')}
+}
+render()
+</script></html>
